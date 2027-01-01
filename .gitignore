@@ -1,0 +1,64 @@
+# Python & Virtual Environments
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Local test outputs & benchmark artifacts
+test_outputs/
+rawmatch_output/
+output/
+input_dng/
+output_jpg/
+benchmark_samples.py
+
+# Protect personal RAW & photo files from accidental git commits
+*.dng
+*.DNG
+*.arw
+*.ARW
+*.cr2
+*.CR2
+*.cr3
+*.CR3
+*.nef
+*.NEF
+*.nrw
+*.NRW
+*.raf
+*.RAF
+*.orf
+*.ORF
+*.rw2
+*.RW2
+*.pef
+*.PEF
+*.srw
+*.SRW
+*.3fr
+*.3FR
+*.rwl
+*.RWL
+*.jpg
+*.JPG
+*.jpeg
+*.JPEG
+*.png
+*.PNG
+*.tif
+*.TIF
+*.tiff
+*.TIFF
+
+# Explicitly allow sanitized public demo images under docs/assets/
+!docs/assets/**

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <polygon points="4,4 46,4 60,18 60,60 4,60" fill="#f4f4f5" stroke="#111111" stroke-width="3.2" stroke-linejoin="miter"/>
+  <rect x="11" y="10" width="3" height="6" fill="#a1a1aa"/>
+  <rect x="16.5" y="10" width="3" height="6" fill="#a1a1aa"/>
+  <rect x="22" y="10" width="3" height="6" fill="#a1a1aa"/>
+  <g fill="#111111" transform="translate(-1.2,2)">
+    <path fill-rule="evenodd" d="M9 23 H18.2 L21 25.8 V30.8 L18.6 33.2 H17.5 L21.4 41 H17.8 L14.2 33.5 H12.4 V41 H9 Z M12.4 26 V30.5 H16.8 L17.6 29.7 V26.8 L16.8 26 Z"/>
+    <path fill-rule="evenodd" d="M28.6 23 H32.4 L37 41 H33.5 L32.6 37.2 H28.4 L27.5 41 H24 Z M29.1 34.2 H31.9 L30.5 27.6 Z"/>
+    <path d="M39.5 23 H42.8 L44.7 35.2 L47.2 23 H49.8 L52.3 35.2 L54.2 23 H57.5 L54.1 41 H50.8 L48.5 30.2 L46.2 41 H42.9 Z"/>
+  </g>
+  <rect x="9.5" y="48.5" width="45" height="4" fill="#111111"/>
+</svg>

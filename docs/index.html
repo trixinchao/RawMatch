@@ -1,0 +1,1284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#f5f5f5" />
+  <title>RawMatch Web — In-Browser RAW Color &amp; HDR Studio</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <meta name="description" content="Restore in-camera embedded preview color, local HDR, highlights, and texture onto full-resolution 16-bit RAW photos directly in your browser using LibRaw WebAssembly. 100% private, zero upload." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* ==========================================================================
+       RawMatch Web Studio — Light Studio Minimalism & Stitch Floating Surface
+       100% Client-Side Browser WASM Edition (GitHub Pages)
+       Aligned with @trixinchao Design System (Dot-Grid Canvas + Manrope)
+       ========================================================================== */
+    *, *::before, *::after {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    *::-webkit-scrollbar { display: none; }
+
+    :root {
+      --bg:            #f5f5f5;
+      --surface:       #f4f4f5;
+      --card:          #ffffff;
+      --surface-alt:   #fafafa;
+      --surface-hover: #e4e4e7;
+      --border:        #d4d4d8;
+      --border-light:  #e5e5e5;
+      --border-strong: #a1a1aa;
+      --text:          #18181b;
+      --muted:         #52525b;
+      --subtle:        #71717a;
+      --accent:        #18181b;
+      --accent-hover:  #27272a;
+      --ok-bg:         #f0fdf4;
+      --ok-text:       #15803d;
+      --ok-border:     #bbf7d0;
+      --warn-bg:       #fffbeb;
+      --warn-text:     #92400e;
+      --warn-border:   #fde68a;
+      --err-bg:        #fef2f2;
+      --err-text:      #dc2626;
+      --err-border:    #fecaca;
+      --shadow-stitch: 0 12px 32px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06);
+      --shadow-stage:  0 16px 48px rgba(0, 0, 0, 0.10), 0 2px 8px rgba(0, 0, 0, 0.05);
+      --font-sans:     'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-mono:     ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      overflow: hidden;
+      overscroll-behavior: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── DOT-GRID CANVAS LAYER ── */
+    #dot-cursor-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background-image: radial-gradient(circle, rgba(0, 0, 0, 0.16) 0.5px, transparent 0.8px);
+      background-size: 10px 10px;
+      background-position: 5px 5px;
+    }
+    #dot-cursor-layer::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image: radial-gradient(circle, rgba(0, 0, 0, 0.42) 0.5px, transparent 0.8px);
+      background-size: 10px 10px;
+      background-position: 5px 5px;
+      -webkit-mask-image: radial-gradient(circle at var(--cursor-x, -100%) var(--cursor-y, -100%), black 0px, black 40px, transparent 120px);
+      mask-image: radial-gradient(circle at var(--cursor-x, -100%) var(--cursor-y, -100%), black 0px, black 40px, transparent 120px);
+      opacity: 0;
+      transition: opacity 1.4s ease;
+    }
+    #dot-cursor-layer.is-moving::after { opacity: 1; transition: opacity 0.1s ease; }
+
+    #app { position: relative; z-index: 1; width: 100vw; height: 100dvh; overflow: hidden; }
+
+    /* ── TOP-LEFT BRAND CHIP ── */
+    .brand-chip {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 25;
+      height: 42px;
+      padding: 0 12px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-stitch);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      color: var(--text);
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .brand-chip:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+    .brand-title { font-size: 13.5px; font-weight: 800; letter-spacing: -0.02em; }
+    .brand-ver {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--muted);
+      background: var(--surface-hover);
+      border: 1px solid var(--border);
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+
+    /* ── TOP-RIGHT EXTERNAL LINKS (More Tools & GitHub) ── */
+    .top-links {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 25;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 42px;
+      padding: 5px;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-stitch);
+    }
+    .top-link-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      transition: background-color 0.14s ease, color 0.14s ease;
+    }
+    .top-link-btn:hover { background: var(--surface-hover); color: #09090b; }
+
+    /* ── FLOATING TOOLBAR (Top-Center, Stitch Surface) ── */
+    #floating-toolbar {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 42px;
+      padding: 5px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow-stitch);
+    }
+    .tb-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 8px;
+      border: none;
+      background: var(--surface);
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.14s ease, color 0.14s ease;
+    }
+    .tb-btn:hover:not(:disabled) { background: var(--surface-hover); color: #09090b; }
+    .tb-btn:disabled { background: var(--surface); color: #a1a1aa; cursor: not-allowed; }
+    .tb-btn.active { background: var(--accent); color: #ffffff; }
+    .tb-btn.primary { background: var(--accent); color: #ffffff; font-weight: 700; }
+    .tb-btn.primary:hover:not(:disabled) { background: var(--accent-hover); color: #ffffff; }
+    .tb-btn.primary:disabled { background: #e4e4e7; color: #71717a; }
+    .tb-gap { width: 6px; height: 1px; flex-shrink: 0; }
+
+    /* ── RE-OPEN SIDEBAR BUTTON ── */
+    #open-panel-btn {
+      position: fixed;
+      top: 70px;
+      left: 16px;
+      z-index: 16;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      box-shadow: var(--shadow-stitch);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(-8px);
+      transition: opacity 0.2s ease, transform 0.2s ease, border-color 0.15s ease, background-color 0.15s ease;
+    }
+    #open-panel-btn.visible { opacity: 1; pointer-events: all; transform: translateX(0); }
+    #open-panel-btn:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+
+    /* ── FLOATING LEFT SIDEBAR ── */
+    #sidebar {
+      position: fixed;
+      top: 70px;
+      left: 16px;
+      bottom: 16px;
+      width: 276px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow-stitch);
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      z-index: 15;
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+    }
+    #sidebar.collapsed { transform: translateX(calc(-100% - 24px)); opacity: 0; pointer-events: none; }
+
+    .sidebar-top { display: flex; flex-direction: column; gap: 10px; }
+    .sidebar-top-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .sidebar-heading { font-size: 13px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 6px; }
+    .sidebar-badge {
+      font-size: 10px; font-weight: 700; color: var(--muted);
+      background: var(--surface-hover); border: 1px solid var(--border); padding: 2px 6px; border-radius: 6px;
+    }
+    .collapse-btn {
+      width: 28px; height: 28px; border-radius: 8px; border: none; background: var(--surface);
+      color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .collapse-btn:hover { background: var(--surface-hover); color: #09090b; }
+
+    .file-name-tag {
+      font-family: var(--font-mono); font-size: 11px; font-weight: 500; color: var(--muted);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: none;
+      padding: 6px 9px; background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+    }
+    .file-name-tag.visible { display: block; }
+
+    .panel-section { display: flex; flex-direction: column; gap: 10px; }
+    .panel-label { font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--subtle); }
+    .ctrl-group { display: flex; flex-direction: column; gap: 11px; }
+    .ctrl-row { display: flex; flex-direction: column; gap: 5px; }
+    .ctrl-row-inline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .ctrl-row label, .ctrl-row-inline label { font-size: 12px; font-weight: 500; color: var(--muted); }
+    .val-badge {
+      font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: var(--text);
+      font-variant-numeric: tabular-nums; min-width: 34px; text-align: right;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 4px;
+      background: var(--border); border-radius: 4px; outline: none; cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%;
+      background: var(--accent); border: 2px solid #ffffff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); cursor: pointer;
+    }
+
+    .seg-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+      background: var(--surface-hover); padding: 3px; border-radius: 8px; border: 1px solid var(--border);
+    }
+    .seg-grid.cols-2 { grid-template-columns: repeat(2, 1fr); }
+    .seg-btn {
+      height: 27px; border: none; border-radius: 6px; background: transparent; color: var(--muted);
+      font-family: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+      transition: background-color 0.12s ease, color 0.12s ease;
+    }
+    .seg-btn:hover { color: var(--text); }
+    .seg-btn.active { background: var(--accent); color: #ffffff; }
+
+    .switch { position: relative; display: inline-block; width: 34px; height: 19px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider-pill {
+      position: absolute; cursor: pointer; inset: 0; background: var(--border-strong);
+      border-radius: 999px; transition: background-color 0.18s ease;
+    }
+    .slider-pill::before {
+      content: ""; position: absolute; height: 13px; width: 13px; left: 3px; bottom: 3px;
+      background: #ffffff; border-radius: 50%; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+      transition: transform 0.18s ease;
+    }
+    .switch input:checked + .slider-pill { background: var(--accent); }
+    .switch input:checked + .slider-pill::before { transform: translateX(15px); }
+
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .btn-solid-primary {
+      height: 36px; padding: 0 12px; border: none; border-radius: 8px;
+      background: var(--accent); color: #ffffff; font-family: inherit; font-size: 12.5px; font-weight: 700;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: background-color 0.15s ease;
+    }
+    .btn-solid-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-solid-primary:disabled { background: #e4e4e7; color: #71717a; cursor: not-allowed; }
+
+    .btn-solid-secondary {
+      height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px;
+      background: var(--card); color: var(--text); font-family: inherit; font-size: 12.5px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .btn-solid-secondary:hover:not(:disabled) { border-color: var(--accent); background: var(--surface-alt); }
+    .btn-solid-secondary:disabled { background: #f4f4f5; border-color: #e4e4e7; color: #a1a1aa; cursor: not-allowed; }
+
+    .metrics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .metric-box { background: var(--card); border: 1px solid var(--border-light); border-radius: 8px; padding: 7px 9px; }
+    .metric-k { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--subtle); }
+    .metric-v {
+      font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; color: var(--text);
+      margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .warn-box {
+      display: none; font-size: 11.5px; line-height: 1.45; color: var(--warn-text);
+      background: var(--warn-bg); border: 1px solid var(--warn-border); border-radius: 8px; padding: 8px 10px;
+    }
+    .info-note {
+      font-size: 11px; line-height: 1.5; color: var(--muted);
+      background: var(--card); border: 1px solid var(--border-light); border-radius: 8px; padding: 9px 10px;
+    }
+    .info-note a { color: var(--text); font-weight: 700; text-decoration: underline; }
+
+    /* ── STUDIO VIEWPORT ── */
+    #studio-view { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+    #viewport {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      overflow: hidden; padding: 66px 24px 52px 292px;
+      transition: padding-left 0.24s cubic-bezier(0.22, 1, 0.36, 1); user-select: none;
+    }
+    #viewport.sidebar-collapsed { padding-left: 24px; }
+    #viewport.can-pan { cursor: grab; }
+    #viewport.panning { cursor: grabbing; }
+
+    #drop-overlay {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      z-index: 8; padding: 72px 24px 24px; transition: opacity 0.2s ease;
+    }
+    #drop-overlay.hidden { opacity: 0; pointer-events: none; }
+    .drop-box {
+      width: 100%; max-width: 396px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 34px 28px; display: flex; flex-direction: column; align-items: center; gap: 12px;
+      box-shadow: var(--shadow-stitch); cursor: pointer;
+      transition: border-color 0.16s ease, transform 0.16s ease, background-color 0.16s ease;
+    }
+    .drop-box:hover, .drop-box.drag-over { border-color: var(--accent); background: var(--card); transform: translateY(-2px); }
+    .drop-icon {
+      width: 52px; height: 52px; border: 1px solid var(--border); background: var(--surface-hover);
+      border-radius: 10px; display: grid; place-items: center; color: var(--text);
+    }
+    .drop-title { font-size: 16px; font-weight: 700; letter-spacing: -0.015em; color: var(--text); text-align: center; }
+    .drop-sub { font-size: 12.5px; color: var(--muted); text-align: center; line-height: 1.55; }
+    .drop-exts {
+      font-family: var(--font-mono); font-size: 10.5px; color: var(--subtle);
+      background: var(--surface-hover); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px;
+    }
+
+    #compare-stage {
+      position: relative; display: none; transform-origin: center center; will-change: transform;
+      border-radius: 10px; border: 1px solid var(--border); box-shadow: var(--shadow-stage);
+      background: var(--card); overflow: hidden; line-height: 0;
+    }
+    #compare-stage.visible { display: inline-block; }
+    #compare-stage img {
+      display: block; max-width: calc(100vw - 340px); max-height: calc(100dvh - 148px);
+      width: auto; height: auto; pointer-events: none;
+    }
+    #viewport.sidebar-collapsed #compare-stage img { max-width: calc(100vw - 64px); }
+    #compare-stage.zoomed img { max-width: none; max-height: none; }
+    #before-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+    #split-line {
+      position: absolute; top: 0; bottom: 0; width: 2px; background: #ffffff;
+      box-shadow: 0 0 0 1px rgba(24, 24, 27, 0.55), 0 0 12px rgba(0, 0, 0, 0.3);
+      pointer-events: none; z-index: 6;
+    }
+    #split-handle {
+      position: absolute; top: 50%; transform: translate(-50%, -50%);
+      width: 34px; height: 34px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border);
+      color: var(--text); display: flex; align-items: center; justify-content: center;
+      box-shadow: var(--shadow-stitch); cursor: ew-resize; pointer-events: auto;
+      transition: background-color 0.12s ease, border-color 0.12s ease;
+    }
+    #split-handle:hover { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+
+    .stage-badge {
+      position: fixed; top: 70px; z-index: 12; padding: 5px 10px; border-radius: 6px;
+      background: var(--surface); border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+      font-size: 11px; font-weight: 700; color: var(--text); pointer-events: none; display: none;
+    }
+    .stage-badge.visible { display: inline-flex; align-items: center; gap: 6px; }
+    #badge-left { left: 312px; transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+    #badge-left.shifted { left: 138px; }
+    #badge-right { right: 16px; background: var(--accent); border-color: var(--accent); color: #ffffff; }
+
+    /* ── BROWSER BATCH QUEUE VIEW ── */
+    #batch-view { position: absolute; inset: 0; display: none; overflow-y: auto; padding: 78px 20px 32px; }
+    #batch-view.active { display: block; }
+    .batch-container { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .stitch-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      box-shadow: var(--shadow-stitch); padding: 20px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .batch-title { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+    .batch-sub { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+    .batch-drop {
+      border: 1.5px dashed var(--border-strong); background: var(--card); border-radius: 10px;
+      padding: 28px 20px; text-align: center; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .batch-drop:hover, .batch-drop.drag-over { border-color: var(--accent); background: var(--surface-alt); }
+    .progress-track { width: 100%; height: 8px; background: var(--surface-hover); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+    .progress-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.2s ease; }
+
+    .table-wrap { max-height: 360px; overflow-y: auto; background: var(--card); border: 1px solid var(--border-light); border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 9px 11px; border-bottom: 1px solid var(--border-light); text-align: left; }
+    th { background: var(--surface-alt); color: var(--muted); font-weight: 700; font-size: 11px; position: sticky; top: 0; }
+    tr:last-child td { border-bottom: none; }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .tag-ok { display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; background: var(--ok-bg); color: var(--ok-text); border: 1px solid var(--ok-border); }
+    .tag-err { display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; background: var(--err-bg); color: var(--err-text); border: 1px solid var(--err-border); }
+    .mini-dl {
+      height: 26px; padding: 0 9px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-family: inherit; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .mini-dl:hover { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+
+    /* ── LOADING, HUD, TOAST ── */
+    #loading-overlay {
+      position: fixed; inset: 0; z-index: 35; background: rgba(245, 245, 245, 0.80);
+      display: none; align-items: center; justify-content: center;
+    }
+    .loading-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      box-shadow: var(--shadow-stitch); padding: 18px 24px; display: flex; align-items: center; gap: 12px;
+      font-size: 13px; font-weight: 600; color: var(--text);
+    }
+    .spinner { width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.75s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #hud {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 12;
+      display: flex; align-items: center; gap: 12px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 6px 14px; box-shadow: var(--shadow-stitch);
+      pointer-events: none; opacity: 0; transition: opacity 0.25s ease;
+    }
+    #hud.visible { opacity: 1; }
+    .hud-key { font-size: 11px; font-weight: 500; color: var(--muted); display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+    .hud-key span { background: var(--surface-hover); border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px; color: var(--text); font-size: 10px; font-weight: 700; }
+
+    #toast {
+      position: fixed; bottom: 62px; left: 50%; transform: translateX(-50%) translateY(8px); z-index: 45;
+      padding: 8px 14px; border-radius: 8px; background: var(--accent); color: #ffffff;
+      font-size: 12.5px; font-weight: 600; box-shadow: var(--shadow-stitch);
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    #toast.visible { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 1120px) {
+      .top-links { display: none; }
+    }
+    @media (max-width: 820px) {
+      .brand-chip { display: none; }
+      #floating-toolbar { left: 12px; right: 12px; transform: none; overflow-x: auto; justify-content: flex-start; }
+      #viewport { padding-left: 16px; padding-right: 16px; }
+      #sidebar { top: auto; left: 12px; right: 12px; bottom: 12px; width: auto; max-height: 46dvh; }
+      #sidebar.collapsed { transform: translateY(calc(100% + 24px)); }
+      #open-panel-btn { top: auto; bottom: 16px; left: 16px; }
+      #hud, .stage-badge { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div id="dot-cursor-layer" aria-hidden="true"></div>
+
+  <div id="app">
+    <input type="file" id="file-input" hidden accept=".dng,.arw,.cr2,.cr3,.nef,.nrw,.raf,.orf,.rw2,.pef,.srw,.3fr,.rwl,.iiq,.erf,.dcr,.kdc,.mrw,.x3f" />
+    <input type="file" id="batch-input" hidden multiple accept=".dng,.arw,.cr2,.cr3,.nef,.nrw,.raf,.orf,.rw2,.pef,.srw,.3fr,.rwl,.iiq,.erf,.dcr,.kdc,.mrw,.x3f" />
+
+    <!-- TOP-LEFT BRAND LINK TO GITHUB -->
+    <a class="brand-chip" href="https://github.com/trixinchao/RawMatch" target="_blank" rel="noopener noreferrer" title="View RawMatch open-source repository on GitHub">
+      <svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true">
+        <polygon points="4,4 46,4 60,18 60,60 4,60" fill="#f4f4f5" stroke="#111111" stroke-width="3.6" stroke-linejoin="miter"/>
+        <rect x="11" y="10" width="3" height="6" fill="#a1a1aa"/>
+        <rect x="16.5" y="10" width="3" height="6" fill="#a1a1aa"/>
+        <rect x="22" y="10" width="3" height="6" fill="#a1a1aa"/>
+        <g fill="#111111" transform="translate(-1.2,2)">
+          <path fill-rule="evenodd" d="M9 23 H18.2 L21 25.8 V30.8 L18.6 33.2 H17.5 L21.4 41 H17.8 L14.2 33.5 H12.4 V41 H9 Z M12.4 26 V30.5 H16.8 L17.6 29.7 V26.8 L16.8 26 Z"/>
+          <path fill-rule="evenodd" d="M28.6 23 H32.4 L37 41 H33.5 L32.6 37.2 H28.4 L27.5 41 H24 Z M29.1 34.2 H31.9 L30.5 27.6 Z"/>
+          <path d="M39.5 23 H42.8 L44.7 35.2 L47.2 23 H49.8 L52.3 35.2 L54.2 23 H57.5 L54.1 41 H50.8 L48.5 30.2 L46.2 41 H42.9 Z"/>
+        </g>
+        <rect x="9.5" y="48.5" width="45" height="4" fill="#111111"/>
+      </svg>
+      <span class="brand-title">RawMatch</span>
+      <span class="brand-ver">WASM</span>
+    </a>
+
+    <!-- TOP-RIGHT QUICK LINKS -->
+    <nav class="top-links" aria-label="More tools and GitHub">
+      <a class="top-link-btn" href="https://tringuyen.io.vn/tools/" target="_blank" rel="noopener noreferrer" title="More free browser tools by @trixinchao">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+        <span>More Tools</span>
+      </a>
+      <a class="top-link-btn" href="https://github.com/trixinchao" target="_blank" rel="noopener noreferrer" title="GitHub @trixinchao">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
+        <span>@trixinchao</span>
+      </a>
+    </nav>
+
+    <!-- TOP-CENTER STITCH FLOATING TOOLBAR -->
+    <div id="floating-toolbar" role="toolbar" aria-label="RawMatch Web toolbar">
+      <button type="button" class="tb-btn primary" id="tb-open">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+        <span>Open RAW</span>
+      </button>
+
+      <div class="tb-gap"></div>
+
+      <button type="button" class="tb-btn active" data-mode="studio">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><line x1="12" x2="12" y1="3" y2="21"/></svg>
+        <span>Studio</span>
+      </button>
+      <button type="button" class="tb-btn" data-mode="batch">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+        <span>Queue</span>
+      </button>
+
+      <div class="tb-gap studio-only"></div>
+
+      <button type="button" class="tb-btn active studio-only" data-left="raw" title="Compare against unmatched aligned RAW">
+        <span>RAW</span>
+      </button>
+      <button type="button" class="tb-btn studio-only" data-left="preview" title="Compare against upscaled embedded preview">
+        <span>Preview</span>
+      </button>
+
+      <div class="tb-gap studio-only"></div>
+
+      <button type="button" class="tb-btn active studio-only" data-zoom="fit"><span>Fit</span></button>
+      <button type="button" class="tb-btn studio-only" data-zoom="1"><span>100%</span></button>
+      <button type="button" class="tb-btn studio-only" data-zoom="2"><span>200%</span></button>
+
+      <div class="tb-gap studio-only"></div>
+
+      <button type="button" class="tb-btn studio-only" id="tb-download" disabled title="Download matched full-res file">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+        <span>Export</span>
+      </button>
+    </div>
+
+    <button type="button" id="open-panel-btn" aria-label="Open controls">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+      <span>Controls</span>
+    </button>
+
+    <!-- FLOATING LEFT SIDEBAR -->
+    <aside id="sidebar" aria-label="RawMatch controls">
+      <div class="sidebar-top">
+        <div class="sidebar-top-row">
+          <div class="sidebar-heading">
+            Color Match
+            <span class="sidebar-badge">Browser WASM</span>
+          </div>
+          <button type="button" class="collapse-btn" id="collapse-btn" title="Collapse sidebar" aria-label="Collapse sidebar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+        </div>
+        <div id="file-name-tag" class="file-name-tag"></div>
+      </div>
+
+      <div class="panel-section">
+        <div class="panel-label">Algorithm &amp; Tone</div>
+        <div class="ctrl-group">
+          <div class="ctrl-row">
+            <label>Transfer Method</label>
+            <div class="seg-grid" id="method-group">
+              <button type="button" class="seg-btn active" data-method="bgu">BGU</button>
+              <button type="button" class="seg-btn" data-method="lut3d">3D LUT</button>
+              <button type="button" class="seg-btn" data-method="cdf">CDF</button>
+            </div>
+          </div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-row-inline">
+              <label for="ctrl-strength">Color Strength</label>
+              <span class="val-badge" id="val-strength">100%</span>
+            </div>
+            <input type="range" id="ctrl-strength" min="0" max="100" step="1" value="100" />
+          </div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-row-inline">
+              <label for="ctrl-clarity">Highlights &amp; Clarity</label>
+              <span class="val-badge" id="val-clarity">90%</span>
+            </div>
+            <input type="range" id="ctrl-clarity" min="0" max="150" step="5" value="90" />
+          </div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-row-inline">
+              <label for="ctrl-sharpness">Texture &amp; Sharpness</label>
+              <span class="val-badge" id="val-sharpness">75%</span>
+            </div>
+            <input type="range" id="ctrl-sharpness" min="0" max="150" step="5" value="75" />
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <div class="panel-label">Export &amp; Metadata</div>
+        <div class="ctrl-group">
+          <div class="ctrl-row">
+            <label>Format</label>
+            <div class="seg-grid cols-2" id="format-group">
+              <button type="button" class="seg-btn active" data-format="jpg">JPG + EXIF</button>
+              <button type="button" class="seg-btn" data-format="png">PNG Lossless</button>
+            </div>
+          </div>
+
+          <div class="ctrl-row" id="row-quality">
+            <div class="ctrl-row-inline">
+              <label for="ctrl-quality">JPEG Quality</label>
+              <span class="val-badge" id="val-quality">95</span>
+            </div>
+            <input type="range" id="ctrl-quality" min="70" max="100" step="1" value="95" />
+          </div>
+
+          <div class="ctrl-row-inline">
+            <label for="ctrl-align">Auto Align &amp; Mirror</label>
+            <label class="switch">
+              <input type="checkbox" id="ctrl-align" checked />
+              <span class="slider-pill"></span>
+            </label>
+          </div>
+
+          <div class="ctrl-row-inline">
+            <label for="ctrl-exif">Preserve EXIF (JPG)</label>
+            <label class="switch">
+              <input type="checkbox" id="ctrl-exif" checked />
+              <span class="slider-pill"></span>
+            </label>
+          </div>
+
+          <div class="btn-row">
+            <button type="button" class="btn-solid-primary" id="btn-apply" disabled>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>Apply</span>
+            </button>
+            <button type="button" class="btn-solid-secondary" id="btn-reset">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+              <span>Reset</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <div class="panel-label">Telemetry</div>
+        <div class="warn-box" id="warn-box"></div>
+        <div class="metrics-grid">
+          <div class="metric-box"><div class="metric-k">Camera</div><div class="metric-v" id="m-camera">—</div></div>
+          <div class="metric-box"><div class="metric-k">Align</div><div class="metric-v" id="m-align">—</div></div>
+          <div class="metric-box"><div class="metric-k">Preview</div><div class="metric-v" id="m-prev">—</div></div>
+          <div class="metric-box"><div class="metric-k">Full-Res</div><div class="metric-v" id="m-out">—</div></div>
+          <div class="metric-box"><div class="metric-k">PSNR</div><div class="metric-v" id="m-psnr">—</div></div>
+          <div class="metric-box"><div class="metric-k">CIELAB &Delta;E</div><div class="metric-v" id="m-de">—</div></div>
+          <div class="metric-box"><div class="metric-k">EXIF</div><div class="metric-v" id="m-exif">—</div></div>
+          <div class="metric-box"><div class="metric-k">Elapsed</div><div class="metric-v" id="m-time">—</div></div>
+        </div>
+        <div class="info-note">
+          <strong>100% in-browser (zero upload).</strong> Best for 1–20 photos. Need 50–500 photo batch or 16-bit TIFF? Use the
+          <a href="https://github.com/trixinchao/RawMatch#installation" target="_blank" rel="noopener noreferrer">Python Local Edition</a>.
+          <div style="margin-top:6px;">
+            <a href="https://tringuyen.io.vn/tools/" target="_blank" rel="noopener noreferrer">More Tools</a>
+            &nbsp;&middot;&nbsp;
+            <a href="https://github.com/trixinchao" target="_blank" rel="noopener noreferrer">github.com/trixinchao</a>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- STUDIO VIEW -->
+    <section id="studio-view">
+      <div class="stage-badge" id="badge-left">Unmatched RAW (aligned)</div>
+      <div class="stage-badge" id="badge-right">RawMatch Full-Res</div>
+
+      <div id="viewport">
+        <div id="drop-overlay">
+          <div class="drop-box" id="drop-box" role="button" tabindex="0">
+            <div class="drop-icon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>
+              </svg>
+            </div>
+            <div class="drop-title">Drop any camera RAW file here</div>
+            <div class="drop-sub">Runs 16-bit LibRaw WASM + Bilateral Guided Upsampling + Highlight Clarity directly inside your browser — zero server uploads.</div>
+            <div class="drop-exts">DNG &middot; ARW &middot; CR2/CR3 &middot; NEF &middot; RAF &middot; ORF &middot; RW2 &middot; PEF</div>
+          </div>
+        </div>
+
+        <div id="compare-stage">
+          <img id="img-after" alt="Matched Full-Res RAW" />
+          <div id="before-layer">
+            <img id="img-before" alt="Unmatched RAW or Embedded Preview" />
+          </div>
+          <div id="split-line">
+            <div id="split-handle" title="Drag to compare">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m9 7-5 5 5 5"/><path d="m15 7 5 5-5 5"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="hud">
+        <div class="hud-key"><span>Drag</span> Split</div>
+        <div class="hud-key"><span>Space</span> Hold Compare</div>
+        <div class="hud-key"><span>100% / 200%</span> Pan &amp; Inspect</div>
+      </div>
+    </section>
+
+    <!-- BROWSER BATCH QUEUE VIEW -->
+    <section id="batch-view">
+      <div class="batch-container">
+        <div class="stitch-card">
+          <div>
+            <div class="panel-label">Browser Batch Queue (Sequential · Memory-Safe)</div>
+            <h1 class="batch-title" style="margin-top:4px;">Process Multiple RAW Files Locally</h1>
+            <p class="batch-sub" style="margin-top:4px;">// Processes one file at a time in a Web Worker using your current sidebar settings (recommended: up to 15–20 photos in browser; for 50–500 photo albums use the <a href="https://github.com/trixinchao/RawMatch" target="_blank" rel="noopener noreferrer" style="color:var(--text);font-weight:700;">Python CLI</a>).</p>
+          </div>
+
+          <div class="batch-drop" id="batch-drop" role="button" tabindex="0">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+            <div style="font-size:14px;font-weight:700;">Select or drop multiple RAW files</div>
+            <div style="font-size:12px;color:var(--muted);">Uses your active Method, Strength, Highlights &amp; Clarity, and Sharpness settings</div>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div class="mono" style="font-size:12px;color:var(--muted);" id="queue-summary">No files queued</div>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn-solid-secondary" id="btn-dl-all" disabled>Download All</button>
+              <button type="button" class="btn-solid-primary" id="btn-run-queue" disabled>Start Queue</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="stitch-card" id="queue-card" style="display:none;">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <div class="panel-label" id="queue-status">Ready</div>
+            <div class="mono" style="font-size:12px;font-weight:700;" id="queue-count">0 / 0</div>
+          </div>
+          <div class="progress-track"><div class="progress-fill" id="queue-fill"></div></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>File</th><th>Resolution</th><th>Align</th><th>PSNR</th><th>&Delta;E</th><th>Time</th><th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="queue-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div id="loading-overlay">
+      <div class="loading-card">
+        <div class="spinner"></div>
+        <span id="loading-text">Initializing LibRaw WebAssembly...</span>
+      </div>
+    </div>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script type="module">
+    // ── DOT-GRID CURSOR GLOW ──
+    (() => {
+      const dotLayer = document.getElementById("dot-cursor-layer");
+      if (window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+        let timer;
+        document.addEventListener("pointermove", e => {
+          if (e.pointerType === "touch") return;
+          dotLayer.style.setProperty("--cursor-x", e.clientX + "px");
+          dotLayer.style.setProperty("--cursor-y", e.clientY + "px");
+          if (!dotLayer.classList.contains("is-moving")) dotLayer.classList.add("is-moving");
+          clearTimeout(timer);
+          timer = setTimeout(() => dotLayer.classList.remove("is-moving"), 110);
+        }, { passive: true });
+      }
+    })();
+
+    const worker = new Worker("./js/worker.js", { type: "module" });
+    let reqCounter = 0;
+    const pending = new Map();
+
+    worker.onmessage = (e) => {
+      const { id, type, text, result, message } = e.data;
+      const job = pending.get(id);
+      if (!job) return;
+      if (type === "status") {
+        if (job.onStatus) job.onStatus(text);
+      } else if (type === "done") {
+        pending.delete(id);
+        job.resolve(result);
+      } else if (type === "error") {
+        pending.delete(id);
+        job.reject(new Error(message));
+      }
+    };
+
+    function callWorker(type, payload, transfers = [], onStatus = null) {
+      return new Promise((resolve, reject) => {
+        const id = ++reqCounter;
+        pending.set(id, { resolve, reject, onStatus });
+        worker.postMessage({ id, type, payload }, transfers);
+      });
+    }
+
+    const $ = id => document.getElementById(id);
+    const state = {
+      hasImage: false,
+      mode: "studio",
+      method: "bgu",
+      format: "jpg",
+      leftSource: "raw", // Default: compare Unmatched RAW vs Final!
+      zoomMode: "fit",
+      split: 0.5,
+      savedSplit: 0.5,
+      spaceHeld: false,
+      panX: 0,
+      panY: 0,
+      draggingSplit: false,
+      panning: false,
+      panStartX: 0,
+      panStartY: 0,
+      urls: { matched: null, raw: null, preview: null },
+      downloadName: "matched.jpg",
+      queueFiles: [],
+      queueOutputs: [],
+    };
+
+    const sidebar = $("sidebar");
+    const openPanelBtn = $("open-panel-btn");
+    const viewport = $("viewport");
+    const dropOverlay = $("drop-overlay");
+    const dropBox = $("drop-box");
+    const compareStage = $("compare-stage");
+    const beforeLayer = $("before-layer");
+    const imgBefore = $("img-before");
+    const imgAfter = $("img-after");
+    const splitLine = $("split-line");
+    const splitHandle = $("split-handle");
+    const hud = $("hud");
+    const badgeLeft = $("badge-left");
+    const badgeRight = $("badge-right");
+
+    let toastTimer;
+    function showToast(msg) {
+      const el = $("toast");
+      el.textContent = msg;
+      el.classList.add("visible");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("visible"), 2800);
+    }
+
+    function setLoading(show, text = "Processing RAW...") {
+      $("loading-text").textContent = text;
+      $("loading-overlay").style.display = show ? "flex" : "none";
+    }
+
+    function currentOptions() {
+      return {
+        method: state.method,
+        strength: parseInt($("ctrl-strength").value, 10) / 100,
+        clarity: parseInt($("ctrl-clarity").value, 10) / 100,
+        sharpness: parseInt($("ctrl-sharpness").value, 10) / 100,
+        outputFormat: state.format,
+        jpgQuality: parseInt($("ctrl-quality").value, 10),
+        autoAlign: $("ctrl-align").checked,
+        preserveExif: $("ctrl-exif").checked,
+      };
+    }
+
+    // Sidebar collapse
+    function setSidebarCollapsed(collapsed) {
+      sidebar.classList.toggle("collapsed", collapsed);
+      openPanelBtn.classList.toggle("visible", collapsed && state.mode === "studio");
+      viewport.classList.toggle("sidebar-collapsed", collapsed);
+      badgeLeft.classList.toggle("shifted", collapsed);
+    }
+    $("collapse-btn").onclick = () => setSidebarCollapsed(true);
+    openPanelBtn.onclick = () => setSidebarCollapsed(false);
+
+    // Mode switch
+    document.querySelectorAll("[data-mode]").forEach(btn => {
+      btn.onclick = () => {
+        state.mode = btn.dataset.mode;
+        document.querySelectorAll("[data-mode]").forEach(b => b.classList.toggle("active", b === btn));
+        const isStudio = state.mode === "studio";
+        $("studio-view").style.display = isStudio ? "flex" : "none";
+        $("batch-view").classList.toggle("active", !isStudio);
+        sidebar.style.display = isStudio ? "flex" : "none";
+        openPanelBtn.classList.toggle("visible", isStudio && sidebar.classList.contains("collapsed"));
+        document.querySelectorAll(".studio-only").forEach(el => el.style.display = isStudio ? "" : "none");
+      };
+    });
+
+    // File open & drag-drop
+    $("tb-open").onclick = () => $("file-input").click();
+    dropBox.onclick = () => $("file-input").click();
+    dropBox.onkeydown = e => { if (e.key === "Enter" || e.key === " ") $("file-input").click(); };
+    $("file-input").onchange = e => { if (e.target.files[0]) processSingleFile(e.target.files[0]); };
+
+    ["dragenter", "dragover"].forEach(ev => document.addEventListener(ev, e => {
+      e.preventDefault();
+      if (state.mode === "studio") dropBox.classList.add("drag-over");
+      else $("batch-drop").classList.add("drag-over");
+    }));
+    ["dragleave", "drop"].forEach(ev => document.addEventListener(ev, e => {
+      e.preventDefault();
+      dropBox.classList.remove("drag-over");
+      $("batch-drop").classList.remove("drag-over");
+    }));
+    document.addEventListener("drop", e => {
+      const files = Array.from(e.dataTransfer?.files || []);
+      if (!files.length) return;
+      if (state.mode === "studio") {
+        if (files.length > 1) {
+          addFilesToQueue(files);
+          document.querySelector('[data-mode="batch"]').click();
+        } else {
+          processSingleFile(files[0]);
+        }
+      } else {
+        addFilesToQueue(files);
+      }
+    });
+
+    // Controls
+    document.querySelectorAll("#method-group .seg-btn").forEach(b => {
+      b.onclick = () => {
+        document.querySelectorAll("#method-group .seg-btn").forEach(x => x.classList.remove("active"));
+        b.classList.add("active");
+        state.method = b.dataset.method;
+      };
+    });
+    document.querySelectorAll("#format-group .seg-btn").forEach(b => {
+      b.onclick = () => {
+        document.querySelectorAll("#format-group .seg-btn").forEach(x => x.classList.remove("active"));
+        b.classList.add("active");
+        state.format = b.dataset.format;
+        $("row-quality").style.display = state.format === "jpg" ? "flex" : "none";
+      };
+    });
+    $("ctrl-strength").oninput = e => { $("val-strength").textContent = e.target.value + "%"; };
+    $("ctrl-clarity").oninput = e => { $("val-clarity").textContent = e.target.value + "%"; };
+    $("ctrl-sharpness").oninput = e => { $("val-sharpness").textContent = e.target.value + "%"; };
+    $("ctrl-quality").oninput = e => { $("val-quality").textContent = e.target.value; };
+
+    $("btn-reset").onclick = () => {
+      state.method = "bgu";
+      state.format = "jpg";
+      document.querySelectorAll("#method-group .seg-btn").forEach(x => x.classList.toggle("active", x.dataset.method === "bgu"));
+      document.querySelectorAll("#format-group .seg-btn").forEach(x => x.classList.toggle("active", x.dataset.format === "jpg"));
+      $("row-quality").style.display = "flex";
+      $("ctrl-strength").value = 100; $("val-strength").textContent = "100%";
+      $("ctrl-clarity").value = 90; $("val-clarity").textContent = "90%";
+      $("ctrl-sharpness").value = 75; $("val-sharpness").textContent = "75%";
+      $("ctrl-quality").value = 95; $("val-quality").textContent = "95";
+      $("ctrl-align").checked = true;
+      $("ctrl-exif").checked = true;
+      showToast("Defaults restored");
+    };
+
+    // Left comparison source (Default: RAW)
+    document.querySelectorAll("[data-left]").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("[data-left]").forEach(x => x.classList.remove("active"));
+        btn.classList.add("active");
+        state.leftSource = btn.dataset.left;
+        badgeLeft.textContent = state.leftSource === "preview" ? "Embedded Preview (upscaled)" : "Unmatched RAW (aligned)";
+        if (state.hasImage) {
+          imgBefore.src = state.leftSource === "preview" ? state.urls.preview : state.urls.raw;
+        }
+      };
+    });
+
+    function updateTransform() {
+      if (state.zoomMode === "fit") {
+        compareStage.classList.remove("zoomed");
+        viewport.classList.remove("can-pan");
+        state.panX = 0; state.panY = 0;
+        compareStage.style.transform = "translate3d(0px, 0px, 0) scale(1)";
+      } else {
+        compareStage.classList.add("zoomed");
+        viewport.classList.add("can-pan");
+        const z = parseFloat(state.zoomMode);
+        compareStage.style.transform = `translate3d(${state.panX}px, ${state.panY}px, 0) scale(${z})`;
+      }
+    }
+    document.querySelectorAll("[data-zoom]").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("[data-zoom]").forEach(x => x.classList.remove("active"));
+        btn.classList.add("active");
+        state.zoomMode = btn.dataset.zoom;
+        state.panX = 0; state.panY = 0;
+        updateTransform();
+      };
+    });
+
+    function updateSplitUI() {
+      const pct = (state.split * 100).toFixed(2) + "%";
+      beforeLayer.style.clipPath = `inset(0 ${((1 - state.split) * 100).toFixed(2)}% 0 0)`;
+      splitLine.style.left = pct;
+    }
+
+    splitHandle.addEventListener("pointerdown", e => {
+      e.stopPropagation();
+      state.draggingSplit = true;
+      splitHandle.setPointerCapture(e.pointerId);
+    });
+    window.addEventListener("pointermove", e => {
+      if (state.draggingSplit) {
+        const rect = imgAfter.getBoundingClientRect();
+        if (rect.width > 0) {
+          state.split = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+          updateSplitUI();
+        }
+      } else if (state.panning && state.zoomMode !== "fit") {
+        state.panX += e.clientX - state.panStartX;
+        state.panY += e.clientY - state.panStartY;
+        state.panStartX = e.clientX;
+        state.panStartY = e.clientY;
+        updateTransform();
+      }
+    });
+    window.addEventListener("pointerup", () => {
+      state.draggingSplit = false; state.panning = false; viewport.classList.remove("panning");
+    });
+    viewport.addEventListener("pointerdown", e => {
+      if (state.zoomMode !== "fit" && !state.draggingSplit && state.hasImage) {
+        state.panning = true; state.panStartX = e.clientX; state.panStartY = e.clientY; viewport.classList.add("panning");
+      }
+    });
+    window.addEventListener("keydown", e => {
+      if (e.code === "Space" && state.hasImage && state.mode === "studio" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
+        e.preventDefault();
+        if (!state.spaceHeld) { state.spaceHeld = true; state.savedSplit = state.split; state.split = 1.0; updateSplitUI(); }
+      }
+    });
+    window.addEventListener("keyup", e => {
+      if (e.code === "Space" && state.spaceHeld) { state.spaceHeld = false; state.split = state.savedSplit; updateSplitUI(); }
+    });
+
+    function revokeOldUrls() {
+      for (const k of ["matched", "raw", "preview"]) {
+        if (state.urls[k]) { URL.revokeObjectURL(state.urls[k]); state.urls[k] = null; }
+      }
+    }
+
+    function displayWorkerResult(res) {
+      revokeOldUrls();
+      const mime = res.meta.outputFormat === "png" ? "image/png" : "image/jpeg";
+      const ext = res.meta.outputFormat === "png" ? ".png" : ".jpg";
+      const stem = res.meta.fileName.replace(/\.[^.]+$/, "");
+      state.downloadName = `${stem}_matched${ext}`;
+
+      state.urls.matched = URL.createObjectURL(new Blob([res.exportBuf], { type: mime }));
+      state.urls.raw = URL.createObjectURL(new Blob([res.rawWebBuf], { type: "image/jpeg" }));
+      state.urls.preview = URL.createObjectURL(new Blob([res.prevWebBuf], { type: "image/jpeg" }));
+      state.hasImage = true;
+
+      const m = res.meta;
+      const fnTag = $("file-name-tag");
+      fnTag.textContent = m.fileName;
+      fnTag.classList.add("visible");
+
+      $("m-camera").textContent = (m.make + " " + m.model).trim() || "Unknown";
+      $("m-align").textContent = m.transformName;
+      $("m-prev").textContent = `${m.previewSize[0]}×${m.previewSize[1]}`;
+      $("m-out").textContent = `${m.outputSize[0]}×${m.outputSize[1]}`;
+      $("m-psnr").textContent = m.psnrDb.toFixed(2) + " dB";
+      $("m-de").textContent = m.deltaE.toFixed(2);
+      $("m-exif").textContent = m.exifPreserved ? "Preserved" : "Off";
+      $("m-time").textContent = m.elapsedS.toFixed(2) + "s";
+
+      badgeRight.textContent = `RawMatch (${m.methodUsed.toUpperCase()} · ${m.outputSize[0]}×${m.outputSize[1]})`;
+      const warnBox = $("warn-box");
+      if (m.warning) { warnBox.textContent = m.warning; warnBox.style.display = "block"; }
+      else { warnBox.style.display = "none"; }
+
+      imgAfter.src = state.urls.matched;
+      imgBefore.src = state.leftSource === "preview" ? state.urls.preview : state.urls.raw;
+
+      dropOverlay.classList.add("hidden");
+      compareStage.classList.add("visible");
+      hud.classList.add("visible");
+      badgeLeft.classList.add("visible");
+      badgeRight.classList.add("visible");
+      updateSplitUI();
+      updateTransform();
+
+      $("btn-apply").disabled = false;
+      $("tb-download").disabled = false;
+      showToast(`Matched in ${m.elapsedS.toFixed(2)}s — PSNR ${m.psnrDb.toFixed(1)} dB`);
+    }
+
+    async function processSingleFile(file) {
+      setLoading(true, `Reading ${file.name}...`);
+      try {
+        const buffer = await file.arrayBuffer();
+        const res = await callWorker(
+          "process_single",
+          { fileName: file.name, buffer, options: currentOptions() },
+          [buffer],
+          (msg) => setLoading(true, msg)
+        );
+        displayWorkerResult(res);
+      } catch (err) {
+        showToast("Error: " + err.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    $("btn-apply").onclick = async () => {
+      if (!state.hasImage) return;
+      setLoading(true, "Re-applying color, highlights & sharpness...");
+      try {
+        const res = await callWorker(
+          "reprocess_cached",
+          { options: currentOptions() },
+          [],
+          (msg) => setLoading(true, msg)
+        );
+        displayWorkerResult(res);
+      } catch (err) {
+        showToast("Error: " + err.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    function triggerDownload(url, filename) {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    $("tb-download").onclick = () => {
+      if (state.urls.matched) triggerDownload(state.urls.matched, state.downloadName);
+    };
+
+    // ── BROWSER QUEUE ──
+    $("batch-drop").onclick = () => $("batch-input").click();
+    $("batch-drop").onkeydown = e => { if (e.key === "Enter" || e.key === " ") $("batch-input").click(); };
+    $("batch-input").onchange = e => {
+      const files = Array.from(e.target.files || []);
+      if (files.length) addFilesToQueue(files);
+    };
+
+    function addFilesToQueue(files) {
+      state.queueOutputs.forEach(o => { if (o.url) URL.revokeObjectURL(o.url); });
+      state.queueOutputs = [];
+      state.queueFiles = files;
+      $("queue-summary").textContent = `${files.length} file(s) ready${files.length > 20 ? " (tip: >20 RAWs are faster in Python Local CLI)" : ""}`;
+      $("btn-run-queue").disabled = files.length === 0;
+      $("btn-dl-all").disabled = true;
+      $("queue-card").style.display = "flex";
+      $("queue-status").textContent = "Queued";
+      $("queue-count").textContent = `0 / ${files.length}`;
+      $("queue-fill").style.width = "0%";
+      $("queue-tbody").innerHTML = files.map((f, idx) => `
+        <tr id="qrow-${idx}">
+          <td class="mono">${f.name}</td>
+          <td class="mono">—</td>
+          <td class="mono">—</td>
+          <td class="mono">—</td>
+          <td class="mono">—</td>
+          <td class="mono">Pending</td>
+          <td>—</td>
+        </tr>
+      `).join("");
+    }
+
+    $("btn-run-queue").onclick = async () => {
+      if (!state.queueFiles.length) return;
+      $("btn-run-queue").disabled = true;
+      $("btn-dl-all").disabled = true;
+      const opts = currentOptions();
+      const total = state.queueFiles.length;
+      state.queueOutputs = [];
+
+      for (let i = 0; i < total; i++) {
+        const f = state.queueFiles[i];
+        const row = $(`qrow-${i}`);
+        $("queue-status").textContent = `Processing ${f.name}...`;
+        row.cells[5].textContent = "Running...";
+        try {
+          const buffer = await f.arrayBuffer();
+          const res = await callWorker(
+            "process_batch_item",
+            { fileName: f.name, buffer, options: opts },
+            [buffer],
+            (msg) => { $("queue-status").textContent = `[${i + 1}/${total}] ${msg}`; }
+          );
+          const m = res.meta;
+          const mime = m.outputFormat === "png" ? "image/png" : "image/jpeg";
+          const ext = m.outputFormat === "png" ? ".png" : ".jpg";
+          const outName = f.name.replace(/\.[^.]+$/, "") + "_matched" + ext;
+          const url = URL.createObjectURL(new Blob([res.exportBuf], { type: mime }));
+          state.queueOutputs.push({ url, name: outName });
+
+          row.cells[1].textContent = `${m.previewSize[0]}×${m.previewSize[1]} -> ${m.outputSize[0]}×${m.outputSize[1]}`;
+          row.cells[2].textContent = m.transformName;
+          row.cells[3].textContent = m.psnrDb.toFixed(1) + " dB";
+          row.cells[4].textContent = m.deltaE.toFixed(2);
+          row.cells[5].innerHTML = `<span class="tag-ok">${m.elapsedS.toFixed(2)}s</span>`;
+          row.cells[6].innerHTML = `<button type="button" class="mini-dl" data-dl="${state.queueOutputs.length - 1}">Download</button>`;
+        } catch (err) {
+          row.cells[5].innerHTML = `<span class="tag-err">${err.message || "ERR"}</span>`;
+        }
+        $("queue-count").textContent = `${i + 1} / ${total}`;
+        $("queue-fill").style.width = Math.round(((i + 1) / total) * 100) + "%";
+      }
+
+      $("queue-status").textContent = `Completed (${state.queueOutputs.length} / ${total} succeeded)`;
+      $("btn-run-queue").disabled = false;
+      $("btn-dl-all").disabled = state.queueOutputs.length === 0;
+      showToast(`Queue finished (${state.queueOutputs.length}/${total})`);
+    };
+
+    $("queue-tbody").addEventListener("click", e => {
+      const btn = e.target.closest("[data-dl]");
+      if (!btn) return;
+      const item = state.queueOutputs[parseInt(btn.dataset.dl, 10)];
+      if (item) triggerDownload(item.url, item.name);
+    });
+
+    $("btn-dl-all").onclick = () => {
+      state.queueOutputs.forEach((item, i) => {
+        setTimeout(() => triggerDownload(item.url, item.name), i * 180);
+      });
+    };
+  </script>
+</body>
+</html>

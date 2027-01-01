@@ -1,0 +1,72 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rawmatch"
+version = "0.1.0"
+description = "Restore in-camera embedded preview color & local HDR onto full-resolution 16-bit RAW photos locally."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.9"
+keywords = [
+    "raw",
+    "dng",
+    "photography",
+    "color-matching",
+    "bilateral-guided-upsampling",
+    "dji",
+    "osmo-pocket",
+    "computational-photography",
+    "image-processing",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Intended Audience :: End Users/Desktop",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Graphics :: Graphics Conversion",
+]
+dependencies = [
+    "rawpy>=0.21.0",
+    "opencv-python-headless>=4.8.0",
+    "numpy>=1.24.0",
+    "scipy>=1.11.0",
+    "Pillow>=10.0.0",
+    "piexif>=1.1.3",
+]
+
+[project.optional-dependencies]
+ui = [
+    "fastapi>=0.110.0",
+    "uvicorn>=0.27.0",
+    "python-multipart>=0.0.9",
+]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.6.0",
+]
+all = [
+    "rawmatch[ui,dev]",
+]
+
+[project.scripts]
+rawmatch = "rawmatch.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["rawmatch*"]
+
+[tool.setuptools.package-data]
+"rawmatch.web" = ["static/*.html", "static/*.svg"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
